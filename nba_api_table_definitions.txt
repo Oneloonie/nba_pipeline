@@ -1,0 +1,171 @@
+NBA API – Canonical Table Definitions
+=====================================
+
+This document defines the correct schemas for the four core tables in an NBA
+data pipeline, based strictly on the official NBA Stats API endpoints.
+
+These schemas are endpoint-accurate and suitable for ingestion, analytics,
+and referential integrity across seasons.
+
+
+------------------------------------------------------------
+1. TEAMS TABLE
+------------------------------------------------------------
+
+Source Endpoint:
+    nba_api.stats.endpoints.teamdetails.TeamDetails
+
+Canonical Columns:
+    TEAM_ID
+    TEAM_NAME
+    ABBREVIATION
+    NICKNAME
+    CITY
+    YEARFOUNDED
+
+Recommended SQL Schema:
+    CREATE TABLE teams (
+        team_id TEXT PRIMARY KEY,
+        full_name TEXT,
+        abbreviation TEXT,
+        nickname TEXT,
+        city TEXT,
+        year_founded INTEGER
+    );
+
+
+------------------------------------------------------------
+2. PLAYERS TABLE
+------------------------------------------------------------
+
+Source Endpoint:
+    nba_api.stats.endpoints.commonallplayers.CommonAllPlayers
+
+Available Columns:
+    PERSON_ID
+    DISPLAY_FIRST_LAST
+    DISPLAY_LAST_COMMA_FIRST
+    ROSTERSTATUS
+    FROM_YEAR
+    TO_YEAR
+    PLAYERCODE
+    TEAM_ID
+    TEAM_CITY
+    TEAM_NAME
+    TEAM_ABBREVIATION
+    GAMES_PLAYED_FLAG
+    OTHERLEAGUE_EXPERIENCE_CH
+
+Recommended Minimal SQL Schema:
+    CREATE TABLE players (
+        player_id TEXT PRIMARY KEY,
+        first_name TEXT,
+        last_name TEXT,
+        full_name TEXT,
+        is_active INTEGER
+    );
+
+Notes:
+    Additional fields such as height, weight, position, and experience
+    require PlayerProfileV2 or PlayerCareerStats endpoints.
+
+
+------------------------------------------------------------
+3. GAMES TABLE
+------------------------------------------------------------
+
+Source Endpoint:
+    nba_api.stats.endpoints.leaguegamefinder.LeagueGameFinder
+
+Available Columns:
+    GAME_ID
+    TEAM_ID
+    TEAM_ABBREVIATION
+    TEAM_NAME
+    GAME_DATE
+    MATCHUP
+    WL
+    PTS
+    FG_PCT
+    FG3_PCT
+    FT_PCT
+    REB
+    AST
+    ... (many more)
+
+Recommended Minimal SQL Schema:
+    CREATE TABLE games (
+        game_id TEXT PRIMARY KEY,
+        season TEXT,
+        game_date TEXT,
+        home_team_id TEXT,
+        away_team_id TEXT
+    );
+
+
+------------------------------------------------------------
+4. BOX_SCORES TABLE
+------------------------------------------------------------
+
+Source Endpoint:
+    nba_api.stats.endpoints.boxscoretraditionalv2.BoxScoreTraditionalV2
+
+Available Columns:
+    GAME_ID
+    TEAM_ID
+    PLAYER_ID
+    START_POSITION
+    COMMENT
+    MIN
+    FGM
+    FGA
+    FG_PCT
+    FG3M
+    FG3A
+    FG3_PCT
+    FTM
+    FTA
+    FT_PCT
+    OREB
+    DREB
+    REB
+    AST
+    STL
+    BLK
+    TO
+    PF
+    PTS
+    PLUS_MINUS
+
+Recommended Full SQL Schema:
+    CREATE TABLE box_scores (
+        game_id TEXT,
+        player_id TEXT,
+        team_id TEXT,
+        minutes TEXT,
+        fgm INTEGER,
+        fga INTEGER,
+        fg_pct REAL,
+        fg3m INTEGER,
+        fg3a INTEGER,
+        fg3_pct REAL,
+        ftm INTEGER,
+        fta INTEGER,
+        ft_pct REAL,
+        rebounds INTEGER,
+        assists INTEGER,
+        steals INTEGER,
+        blocks INTEGER,
+        turnovers INTEGER,
+        fouls INTEGER,
+        points INTEGER
+    );
+
+Notes:
+    A simplified schema may be used, but tests expecting full NBA stats
+    will fail unless the full schema is implemented.
+
+
+------------------------------------------------------------
+END OF FILE
+------------------------------------------------------------

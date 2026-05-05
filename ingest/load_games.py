@@ -1,84 +1,47 @@
-# ingest/load_games.py
-
 from nba_api.stats.endpoints import leaguegamefinder
-from sqlalchemy import create_engine, text
-import time
+import sqlite3
 
-engine = create_engine("sqlite:///nba.db", echo=False, future=True)
-
-
-def season_string(year: int) -> str:
-    return f"{year}-{str(year + 1)[-2:]}"
-
-
-def parse_matchup(matchup: str):
-    """
-    MATCHUP examples:
-      'LAL vs BOS'  → LAL home, BOS away
-      'LAL @ BOS'   → BOS home, LAL away
-    """
-    parts = matchup.split(" ")
-    team1 = parts[0]
-    symbol = parts[1]
-    team2 = parts[2]
-
-    if symbol == "vs":
-        return team1, team2  # home, away
-    else:
-        return team2, team1  # home, away
+SEASONS = ["2019-20", "2020-21", "2021-22", "2022-23", "2023-24", "2024-25"]
 
 
 def load_games():
-    print("\n=== Loading Games (2019–present) ===")
+    conn = sqlite3.connect("nba.db")
+    cur = conn.cursor()
 
-    with engine.begin() as conn:
-        for year in range(2019, 2025):
-            season = season_string(year)
-            print(f"\n--- Loading games for {season} ---")
+    for season in SEASONS:
+        df = leaguegamefinder.LeagueGameFinder(
+            season_nullable=season
+        ).get_data_frames()[0]
 
-            try:
-                finder = leaguegamefinder.LeagueGameFinder(season_nullable=season)
-                df = finder.get_data_frames()[0]
-            except Exception as e:
-                print(f"Failed to load season {season}: {e}")
-                time.sleep(1)
+        grouped = df.groupby("GAME_ID")
+
+        for game_id, group in grouped:
+            if len(group) != 2:
                 continue
 
-            for _, row in df.iterrows():
-                home_abbr, away_abbr = parse_matchup(row["MATCHUP"])
+            row1 = group.iloc[0]
+            row2 = group.iloc[1]
 
-                # Convert team abbreviations → team_id
-                home_team_id = conn.execute(
-                    text("SELECT team_id FROM teams WHERE abbreviation = :abbr"),
-                    {"abbr": home_abbr},
-                ).scalar()
+            # Determine home/away using MATCHUP
+            if "@" in row1["MATCHUP"]:
+                away = row1
+                home = row2
+            else:
+                home = row1
+                away = row2
 
-                away_team_id = conn.execute(
-                    text("SELECT team_id FROM teams WHERE abbreviation = :abbr"),
-                    {"abbr": away_abbr},
-                ).scalar()
+            cur.execute(
+                """
+                INSERT OR REPLACE INTO games (
+                    game_id, season, game_date, home_team_id, away_team_id
+                ) VALUES (?, ?, ?, ?, ?)
+            """,
+                (game_id, season, home["GAME_DATE"], home["TEAM_ID"], away["TEAM_ID"]),
+            )
 
-                conn.execute(
-                    text("""
-                        INSERT OR IGNORE INTO games (
-                            game_id, season, game_date, home_team_id, away_team_id
-                        ) VALUES (
-                            :game_id, :season, :game_date, :home_team_id, :away_team_id
-                        )
-                    """),
-                    {
-                        "game_id": row["GAME_ID"],
-                        "season": season,
-                        "game_date": row["GAME_DATE"],
-                        "home_team_id": home_team_id,
-                        "away_team_id": away_team_id,
-                    },
-                )
-
-            print(f"Completed {season}.")
-            time.sleep(0.6)
-
-    print("\nAll games loaded successfully.\n")
+    conn.commit()
+    conn.close()
+    print("Games loaded successfully.")
 
 
 if __name__ == "__main__":
